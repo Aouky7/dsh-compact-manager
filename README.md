@@ -336,6 +336,11 @@ test/               单元测试
   并在统计里记为自动（接管压缩），不计入「手动压缩」。
 - `lib/compact-core.js` 保留了对流提前结束（`assembler.finish` 缺失）的容错。
 
+## 版本兼容（1.0.9-yg.3）
+
+- `engines.dsh` 与 `@deepseek-ai/dsh-*` peer 范围追加 `>=0.4.0-alpha.1 <0.5.0-0`，在保留原 0.2 / 0.3 兼容的同时支持 DSH 0.4。
+- 已在 DSH `0.4.0-alpha.1` 实测：宿主与客户端探针、单元测试、隔离 profile 完整 Web 启动、5 个官方压缩引擎实例包装，以及 `/api/dsh-compact-manager/v1` 鉴权与 200 响应均通过。
+
 ## 许可
 
 MIT。包含的第三方代码及其原始版权声明见 `NOTICE`。
