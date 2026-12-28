@@ -292,6 +292,8 @@ for (const hook of preSteps) {
 }
 assert.equal(config.turnTrigger.get(), true, "turnTrigger must default to on");
 assert.equal(config.callLimit.get(), 90, "callLimit must default to 90");
+assert.equal(config.autoModelFilter.get(), false, "autoModelFilter must default to off");
+assert.deepEqual(config.autoModels.get(), [], "autoModels must default to an empty list");
 assert.equal(service.getHealth().config.turnTrigger, true, "health must report turnTrigger");
 assert.equal(service.getHealth().config.callLimit, 90, "health must report callLimit");
 {
@@ -350,6 +352,37 @@ for (const key of Object.keys(config)) {
 assert.equal(saved.engine, "ledger");
 assert.equal(saved.ingress, false);
 assert.equal(saved.provider, "p");
+
+// --- HTTP settings route round-trips the model filter, and preserves it when omitted ---
+{
+  const post = async (config) => {
+    const seen = [];
+    const bodyText = JSON.stringify({ action: "settings", config });
+    const res = {
+      statusCode: 0,
+      setHeader() {},
+      writeHead(status) { this.statusCode = status; },
+      end(body) { seen.push({ status: this.statusCode, body }); }
+    };
+    const req = (async function* () { yield Buffer.from(bodyText); })();
+    req.method = "POST";
+    req.url = "/api/dsh-compact-manager/v1";
+    req.headers = { host: "127.0.0.1:1234", "content-type": "application/json" };
+    await http.handler(req, res, {});
+    return { status: seen[0].status, body: JSON.parse(String(seen[0].body)) };
+  };
+  const models = [{ provider: "y", model: "kimi-k3.2-flash/国际" }];
+  const first = await post({ ...service.getState(), autoModelFilter: true, autoModels: models });
+  assert.equal(first.status, 200, `settings POST failed: ${JSON.stringify(first.body)}`);
+  assert.equal(first.body.config.autoModelFilter, true);
+  assert.deepEqual(first.body.config.autoModels, models);
+
+  // A client that predates the filter sends neither key; both must survive.
+  const partial = await post({ provider: "", model: "", turnTrigger: true });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.body.config.autoModelFilter, true, "omitted autoModelFilter must not reset to default");
+  assert.deepEqual(partial.body.config.autoModels, models, "omitted autoModels must not be wiped");
+}
 
 // --- stats persistence is actually attached --------------------------------
 // `ctx.effect(() => () => { attach(); ... })` registers an effect whose *body*

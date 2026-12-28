@@ -116,6 +116,7 @@ const hostModules = [
   "lib/compact-core.js",
   "lib/pressure.js",
   "lib/routes.js",
+  "lib/auto-models.js",
   ...readdirSync(join(root, "lib/ledger"))
     .filter((name) => name.endsWith(".js"))
     .map((name) => `lib/ledger/${name}`)

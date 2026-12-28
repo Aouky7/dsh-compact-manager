@@ -389,6 +389,113 @@ function FoldBoltIcon(props) {
 // Settings
 // ---------------------------------------------------------------------------
 
+/** Structured-pair helpers for the model filter (model ids may contain `/`). */
+const hasModelPair = (list, provider, model) =>
+  (Array.isArray(list) ? list : []).some((item) => item?.provider === provider && item?.model === model);
+
+/**
+ * Shared model-filter picker for the right sidebar and the settings trigger tab.
+ *
+ * Chips show what is already selected (and stay removable even if a provider is
+ * temporarily offline and missing from the catalog); the searchable checkbox
+ * list below adds or removes catalog models without a single-select dropdown's
+ * click-open-close dance.
+ */
+function ModelFilterBox({ models = [], selected = [], current = null, disabled = false, onChange }) {
+  const [query, setQuery] = React.useState("");
+  const [open, setOpen] = React.useState(true);
+  const list = Array.isArray(selected) ? selected : [];
+  const toggle = (provider, model) => {
+    if (disabled || typeof onChange !== "function") return;
+    onChange(hasModelPair(list, provider, model)
+      ? list.filter((item) => !(item?.provider === provider && item.model === model))
+      : [...list, { provider, model }]);
+  };
+  const q = query.trim().toLowerCase();
+  const catalog = (Array.isArray(models) ? models : []).filter((m) => m && m.provider && m.id);
+  const matched = q
+    ? catalog.filter((m) => `${m.provider}/${m.id}`.toLowerCase().includes(q) || String(m.name || "").toLowerCase().includes(q))
+    : catalog;
+  const visible = matched.slice(0, 80);
+  const currentKnown = Boolean(current?.provider && current.model);
+  const currentListed = currentKnown && hasModelPair(list, current.provider, current.model);
+
+  return h("div", { className: "dsh-cm-model-box" },
+    currentKnown
+      ? h("div", { className: "dsh-cm-model-current" },
+          h("span", null, "当前会话模型："),
+          h("b", null, current.provider + "/" + current.model),
+          h("span", { className: "dsh-cm-model-tag", "data-ok": currentListed ? "1" : "0" },
+            currentListed ? "会自动压缩" : "不会自动压缩"))
+      : h("div", { className: "dsh-cm-model-current" },
+          h("span", null, "当前会话还没路由过模型，从下方勾选要自动压缩的模型。")),
+
+    h("div", { className: "dsh-cm-model-toolbar" },
+      currentKnown && !currentListed
+        ? h("button", {
+            type: "button",
+            className: "dsh-cm-model-btn",
+            disabled,
+            onClick: () => onChange([...list, { provider: current.provider, model: current.model }])
+          }, "+ 加入当前模型")
+        : null,
+      h("button", {
+        type: "button",
+        className: "dsh-cm-model-btn",
+        "aria-expanded": open ? "true" : "false",
+        onClick: () => setOpen((value) => !value)
+      }, open ? "收起模型列表" : `展开模型列表（已选 ${list.length}）`)),
+
+    list.length
+      ? h("div", { className: "dsh-cm-model-chips" },
+          list.map((item) => h("span", {
+            key: JSON.stringify([item.provider, item.model]),
+            className: "dsh-cm-chip",
+            title: item.provider + "/" + item.model
+          },
+            h("span", null, item.provider + "/" + item.model),
+            h("button", {
+              type: "button",
+              "aria-label": "移除 " + item.provider + "/" + item.model,
+              disabled,
+              onClick: () => toggle(item.provider, item.model)
+            }, "×"))))
+      : h("p", { className: "dsh-cm-note", "data-tone": "warn" },
+          "名单为空：筛选开启期间所有模型的自动压缩都会暂停，请加入当前模型或勾选模型。"),
+
+    open
+      ? h(React.Fragment, null,
+          h("input", {
+            type: "search",
+            className: "dsh-cm-model-input",
+            value: query,
+            placeholder: "搜索模型名或渠道（如 gpt6.3a、ds）…",
+            onChange: (event) => setQuery(event.target.value)
+          }),
+          h("div", { className: "dsh-cm-model-list", role: "group", "aria-label": "允许自动压缩的模型" },
+            visible.length
+              ? visible.map((item) => h("label", {
+                  key: JSON.stringify([item.provider, item.id]),
+                  className: "dsh-cm-model-item",
+                  title: item.provider + "/" + item.id
+                },
+                  h("input", {
+                    type: "checkbox",
+                    checked: hasModelPair(list, item.provider, item.id),
+                    disabled,
+                    onChange: () => toggle(item.provider, item.id)
+                  }),
+                  h("span", { className: "dsh-cm-model-name" }, item.name || item.id),
+                  h("span", { className: "dsh-cm-model-sub" }, item.provider + "/" + item.id)))
+              : h("div", { className: "dsh-cm-model-empty" },
+                  catalog.length ? "没有匹配的模型，换个关键词试试。" : "正在读取或暂无可用模型列表。"),
+            matched.length > visible.length
+              ? h("div", { className: "dsh-cm-model-empty" }, `还有 ${matched.length - visible.length} 个结果，输入关键词缩小范围。`)
+              : null))
+      : null
+  );
+}
+
 /**
  * One page for both halves.
  *
@@ -1010,7 +1117,7 @@ function SettingsPanel() {
   // ---------------------------------------------------------------------------
   // 自动压缩 tab: which engine runs it, and the numbers that decide when.
   // ---------------------------------------------------------------------------
-  const triggerPane = h(TriggerPane, { config, patch, saving, preview, previewBusy, loadPreview, toggle, number, row });
+  const triggerPane = h(TriggerPane, { config, patch, saving, preview, previewBusy, loadPreview, toggle, number, row, models });
 
   const panes = { model: modelPane, trigger: triggerPane, ingress: ingressPane, diag: diagPane };
 
@@ -1162,7 +1269,7 @@ function engineRow(row, config, patch) {
  * The resolved value comes from the Host (`?threshold=1`) rather than from a local
  * copy of the formula, so what the page promises is what the engine enforces.
  */
-function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview, toggle, number, row }) {
+function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview, toggle, number, row, models = [] }) {
   const spec = preview?.spec;
   const known = spec?.known === true;
   const cappedByHeadroom = spec?.cappedBy === "headroom";
@@ -1182,6 +1289,20 @@ function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview,
     // below are even consulted (the mechanical fold schedules itself), so putting it
     // after them would state the numbers first and their precondition second.
     engineRow(row, config, patch),
+
+    toggle("model", "限定模型自动压缩",
+      "开启后只有名单内的模型会自动压缩（阈值、切换模型、溢出恢复与请求次数触发都受约束）；其它模型的会话不自动压缩。手动压缩按钮与 /compact 始终可用。",
+      "autoModelFilter"),
+
+    config.autoModelFilter
+      ? h(ModelFilterBox, {
+          models,
+          selected: config.autoModels || [],
+          current: preview?.model || null,
+          disabled: saving,
+          onChange: (autoModels) => patch({ autoModels })
+        })
+      : null,
 
     toggle("pulse", "接管自动压缩阈值", 
       "开启：用本页的数值判断何时压缩（默认值与官方一致，所以不改也不会变）。关闭：完全沿用 compaction-basic 自带配置。",
@@ -1602,6 +1723,7 @@ const VERDICT_TEXT = {
   backoff: "刚注入过，等计数回落",
   blocked: "上次压缩失败，稍后重试",
   unreadable: "计数暂不可读",
+  "model-filter": "当前模型不在自动压缩名单内",
   error: "注入失败，稍后重试"
 };
 
@@ -1620,6 +1742,10 @@ const VERDICT_TEXT = {
 function SidebarPanel({ sessionId }) {
   const [state, setState] = React.useState(undefined);
   const [threshold, setThreshold] = React.useState(undefined);
+  const [models, setModels] = React.useState([]);
+  const modelsRequested = React.useRef(false);
+  const [filterBusy, setFilterBusy] = React.useState(false);
+  const filterBusyRef = React.useRef(false);
   const [error, setError] = React.useState("");
   const [connError, setConnError] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -1679,6 +1805,17 @@ function SidebarPanel({ sessionId }) {
     return () => { abort.abort(); clearTimeout(timer); };
   }, [sessionId, thresholdKey]);
 
+  // Fetch the model catalog once, the first time the filter is switched on.
+  React.useEffect(() => {
+    if (!config?.autoModelFilter || modelsRequested.current) return;
+    modelsRequested.current = true;
+    const abort = new AbortController();
+    api("?models=1", undefined, abort.signal)
+      .then((value) => { if (!abort.signal.aborted) setModels(value.models ?? []); })
+      .catch(() => { modelsRequested.current = false; });
+    return () => abort.abort();
+  }, [config?.autoModelFilter]);
+
   // A fold is irreversible, so it takes a second click. The arming decays on its
   // own, and a new job disarms it, exactly like the footer's button.
   React.useEffect(() => {
@@ -1727,6 +1864,20 @@ function SidebarPanel({ sessionId }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setState((previous) => (previous ? { ...previous, config } : previous));
+    }
+  };
+
+  // Serialize rapid checkbox/chip edits so two in-flight writes cannot race and
+  // overwrite each other's model list.
+  const updateFilter = async (patch) => {
+    if (filterBusyRef.current) return;
+    filterBusyRef.current = true;
+    setFilterBusy(true);
+    try {
+      await saveConfig(patch);
+    } finally {
+      filterBusyRef.current = false;
+      setFilterBusy(false);
     }
   };
 
@@ -1837,7 +1988,10 @@ function SidebarPanel({ sessionId }) {
                 : null
             ),
             reached
-              ? h("p", { className: "dsh-cm-note", "data-tone": "warn" }, "已到触发线：下一回合空闲时自动压缩。")
+              ? h("p", { className: "dsh-cm-note", "data-tone": "warn" },
+                  state?.autoModel?.filterOn && !state?.autoModel?.matched
+                    ? "已到触发线，但当前模型不在自动压缩名单内，不会自动压缩。"
+                    : "已到触发线：下一回合空闲时自动压缩。")
               : null,
             context?.corrected
               ? h("p", { className: "dsh-cm-note" },
@@ -1864,6 +2018,34 @@ function SidebarPanel({ sessionId }) {
                 ? "引擎为「机械」：自动压缩（阈值与请求次数）都走本地折页，不调模型、不花 token。"
                 : "引擎为「模型」：自动压缩用压缩模型生成摘要；官方摘要器失败后由备用模型接手。"),
             h("div", { className: "dsh-cm-row" },
+              h("span", { className: "dsh-cm-row-label" }, "限定模型自动压缩"),
+              h("span", { className: "dsh-cm-switch-state", "aria-hidden": "true" },
+                config.autoModelFilter ? "已开" : "已关"),
+              h("button", {
+                type: "button",
+                role: "switch",
+                className: "dsh-cm-switch",
+                "aria-label": "限定模型自动压缩",
+                "aria-checked": Boolean(config.autoModelFilter),
+                "data-on": config.autoModelFilter ? "1" : undefined,
+                disabled: filterBusy,
+                onClick: () => void saveConfig({ autoModelFilter: !config.autoModelFilter })
+              }, h("span", { className: "dsh-cm-switch-knob", "aria-hidden": "true" }))
+            ),
+            h("p", { className: "dsh-cm-note" },
+              config.autoModelFilter
+                ? "只有名单内的模型会自动压缩；其它模型的会话不自动压缩，手动压缩始终可用。"
+                : "目前所有模型都会自动压缩；开启上方开关后，可只让指定渠道模型自动压缩。"),
+            config.autoModelFilter
+              ? h(ModelFilterBox, {
+                  models,
+                  selected: config.autoModels || [],
+                  current: state?.autoModel?.current || null,
+                  disabled: filterBusy,
+                  onChange: (autoModels) => void updateFilter({ autoModels })
+                })
+              : null,
+            h("div", { className: "dsh-cm-row" },
               h("span", { className: "dsh-cm-row-label" }, "按请求次数自动压缩"),
               h("span", { className: "dsh-cm-switch-state", "aria-hidden": "true" },
                 config.turnTrigger ? "已开" : "已关"),
@@ -1885,8 +2067,10 @@ function SidebarPanel({ sessionId }) {
                   ? h("b", { className: "dsh-cm-served-num" }, calls + " / " + limit)
                   : h("b", { className: "dsh-cm-served-num" }, "触发线 " + limit + " 次"),
                 served
-                  ? h("span", { className: "dsh-cm-served-rem" },
-                      servedReached ? "已达触发线" : "还差 " + remaining + " 次")
+                  ? h("span", {
+                      className: "dsh-cm-served-rem",
+                      "data-tone": served.allowed === false ? "warn" : undefined
+                    }, served.allowed === false ? "本模型不自动压缩" : servedReached ? "已达触发线" : "还差 " + remaining + " 次")
                   : null
               ),
               served
