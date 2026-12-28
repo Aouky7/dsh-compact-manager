@@ -939,49 +939,48 @@ function SettingsPanel() {
     // by `patch`, so a config stored with it off cannot keep the plugin out of the
     // automatic path.
     //
-    // `压缩方式` is the model branch's own choice, so it is not rendered at all while
-    // the engine folds. Greying it out still reserved a row for a decision that
-    // cannot be made — the row is gone, not merely uneditable.
+    // `压缩方式` governs the model engine and the manual 模型压缩 button. Hybrid's
+    // automatic path always pre-trims locally and then calls the model.
     engineChoice(config) === "ledger"
       ? h("p", { className: "dsh-ledger-muted" },
-          "压缩引擎选了「机械」：自动压缩由本地折页接管，下面这些模型设置只在手动模型压缩与官方 /compact 时才会用到该模型。")
+          "自动压缩引擎选了「机械」：自动压缩由本地折页接管（不调模型）。下面的全局压缩模型仍会用于手动「模型压缩」和手动「混合压缩」。")
       : row("replace", "压缩方式",
           config?.mode === "direct"
-            ? "直接使用备用模型 1，失败后切备用模型 2，官方摘要器不参与。自动压缩和「手动模型压缩」都按这个走。"
-            : `先由官方摘要器处理，连续失败 ${config?.rescueAfterFailures ?? 2} 次后交给备用模型 1，再失败才切备用模型 2。自动压缩和「手动模型压缩」都按这个走。`,
+            ? "直接使用全局压缩模型，失败后切兜底压缩模型，官方摘要器不参与。" + (engineChoice(config) === "hybrid" ? "（当前自动引擎为混合：自动压缩不走这条官方规则，混合路径直接用全局压缩模型摘要。）" : "")
+            : `先由官方摘要器处理，连续失败 ${config?.rescueAfterFailures ?? 2} 次后交给全局压缩模型，再失败才切兜底压缩模型。` + (engineChoice(config) === "hybrid" ? "（当前自动引擎为混合：自动压缩固定走混合流程，此处作用于手动「模型压缩」。）" : ""),
           h("select", {
             className: "dsh-ledger-select",
             value: config?.mode ?? "rescue",
             onChange: (event) => patch({ mode: event.target.value })
           },
-            h("option", { value: "rescue" }, "官方优先，失败后救援"),
-            h("option", { value: "direct" }, "直接使用备用模型")
+            h("option", { value: "rescue" }, "官方优先，失败后由全局模型接手"),
+            h("option", { value: "direct" }, "直接使用全局压缩模型")
           )),
     // The rescue count belongs to `mode: rescue` only, so it sits directly under the
     // select that chooses it, and disappears with the select it depends on.
     engineChoice(config) !== "ledger" && config?.mode !== "direct"
       ? number("gauge", "救援前官方失败次数",
-          `官方摘要器连续失败到这一次数，才交给备用模型 1。自动压缩与「手动模型压缩」共用这个计数。每次失败都是一次完整请求，调到 1 可以少花一次。`,
+          `官方摘要器连续失败到这一次数，才交给全局压缩模型。手动「模型压缩」共用这个计数。每次失败都是一次完整请求，调到 1 可以少花一次。`,
           "rescueAfterFailures", { min: 1, max: 5, step: 1, suffix: "次", fallback: 2 })
       : null,
-    row("bolt", "备用模型 1",
-      "真正负责压缩的模型。超长历史自动分块，保留近期消息和原始记录。",
+    row("model", "全局压缩模型",
+      "你自由指定的全局默认压缩模型。混合压缩、模型引擎和侧边栏「默认」手动模型压缩都用它（未设置时混合压缩改用当前会话模型，模型引擎回落到本地折页）。超长历史自动分块。",
       h("select", {
         className: "dsh-ledger-select dsh-ledger-select-wide",
         value: selected,
-          "aria-label": "压缩模型",
+          "aria-label": "全局压缩模型",
         onChange: (event) => {
           const [provider, model] = event.target.value ? JSON.parse(event.target.value) : ["", ""];
           patch({ provider, model, reasoningEffort: "" });
         }
       },
-        h("option", { value: "" }, "请选择模型"),
+        h("option", { value: "" }, "请选择全局压缩模型"),
         models.map((model) => h("option", {
           key: JSON.stringify([model.provider, model.id]),
           value: JSON.stringify([model.provider, model.id])
         }, `${model.name} · ${model.provider}`))
       )),
-    row("gauge", "备用模型 1 · Reasoning level", null,
+    row("gauge", "全局压缩模型 · Reasoning level", null,
       h("select", {
         className: "dsh-ledger-select",
         value: config?.reasoningEffort ?? "",
@@ -995,27 +994,27 @@ function SettingsPanel() {
     // Model 2 exists because a summarizer can fail for reasons the plugin cannot
     // control (rate limit, truncated output, provider outage). Retrying the same
     // model would hit the same wall, so the second attempt needs a different one.
-    row("replace", "备用模型 2",
+    row("replace", "兜底压缩模型（可选）",
       config?.fallbackModel
-        ? `备用模型 1 失败后自动改用 ${config.fallbackProvider}/${config.fallbackModel}。`
-        : "留空表示不启用：备用模型 1 失败就按失败处理，不会换模型重试。",
+        ? `全局压缩模型失败后自动改用 ${config.fallbackProvider}/${config.fallbackModel}。`
+        : "留空表示不启用：全局压缩模型失败就按失败处理，不会换模型重试。",
       h("select", {
         className: "dsh-ledger-select dsh-ledger-select-wide",
         value: fallbackSelected,
-          "aria-label": "备用压缩模型",
+          "aria-label": "兜底压缩模型",
         onChange: (event) => {
           const [provider, model] = event.target.value ? JSON.parse(event.target.value) : ["", ""];
           patch({ fallbackProvider: provider, fallbackModel: model, fallbackReasoningEffort: "" });
         }
       },
-        h("option", { value: "" }, "不启用备用模型"),
+        h("option", { value: "" }, "不启用兜底模型"),
         models.map((model) => h("option", {
           key: JSON.stringify([model.provider, model.id]),
           value: JSON.stringify([model.provider, model.id])
         }, `${model.name} · ${model.provider}`))
       )),
     config?.fallbackModel
-      ? row("gauge", "备用模型 2 · Reasoning level", null,
+      ? row("gauge", "兜底压缩模型 · Reasoning level", null,
           h("select", {
             className: "dsh-ledger-select",
             value: config?.fallbackReasoningEffort ?? "",
@@ -1219,19 +1218,21 @@ function NumberField({ icon, label, hint, value, disabled, options, onCommit }) 
  */
 const ENGINE_CHOICES = [
   ["ledger", "机械"],
+  ["hybrid", "混合"],
   ["saviour", "模型"]
 ];
 
-/** Which of the two buttons a config selects. */
+/** Which of the three buttons a config selects. */
 function engineChoice(config) {
+  if (config?.engine === "hybrid") return "hybrid";
   return config?.replaceDefault === true || config?.engine === "ledger" ? "ledger" : "saviour";
 }
 
 /** The patch for one choice; both fields move together. */
 function enginePatch(choice) {
-  return choice === "ledger"
-    ? { replaceDefault: true, engine: "auto" }
-    : { replaceDefault: false, engine: "saviour" };
+  if (choice === "ledger") return { replaceDefault: true, engine: "auto" };
+  if (choice === "hybrid") return { replaceDefault: false, engine: "hybrid" };
+  return { replaceDefault: false, engine: "saviour" };
 }
 
 function EngineChoice({ config, onPick }) {
@@ -1253,7 +1254,7 @@ function EngineChoice({ config, onPick }) {
  *  automatic compaction; `压缩方式` below only refines the model branch. */
 function engineRow(row, config, patch) {
   return row("replace", "压缩引擎",
-    "决定自动压缩走哪条路：机械＝本地折页接管，不调模型、不花 token；模型＝由压缩模型参与，具体是「官方优先失败后救援」还是「直接用模型」由下方「压缩方式」决定。手动按钮不受它影响：「手动模型压缩」永远走模型路径（具体按「压缩方式」），「手动机械压缩」永远折页。",
+    "决定自动压缩走哪条路：机械＝本地折页（0 token）；混合＝先本地裁掉大工具输出（0 token）再保留近期原文、用全局压缩模型摘要；模型＝由官方摘要器或全局压缩模型按「压缩方式」处理。手动压缩的三个按钮始终各自明确：模型压缩、混合压缩、机械折页。",
     h(EngineChoice, { config, onPick: patch }));
 }
 
@@ -1319,6 +1320,10 @@ function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview,
     number("list", "保留原文 retain",
       "压缩后最近的这部分原文逐字保留，只压更早的。按消息预算（窗口 − 输出预留）算，不是按窗口。必须明显小于触发线，否则保留段会吞掉整个可压区域。",
       "retainRatio", { min: 2, max: 50, step: 1, suffix: "%", fallback: 16, scale: 100 }),
+
+    number("percent", "折页 / 混合保留原文",
+      "机械折页与混合压缩时逐字保留的最近原文比例（按当前上下文消息估算）。默认 8%，避免把刚聊的代码和结论全部折成卡片；填 0 表示尽量全折。",
+      "foldRetainRatio", { min: 0, max: 50, step: 1, suffix: "%", fallback: 8, scale: 100 }),
 
     // This trigger exists because token pressure is not the only limit: an
     // upstream channel can refuse a session by served request count (星驰: 100)
@@ -1744,6 +1749,7 @@ function SidebarPanel({ sessionId }) {
   const [threshold, setThreshold] = React.useState(undefined);
   const [models, setModels] = React.useState([]);
   const modelsRequested = React.useRef(false);
+  const [overrideKey, setOverrideKey] = React.useState("");
   const [filterBusy, setFilterBusy] = React.useState(false);
   const filterBusyRef = React.useRef(false);
   const [error, setError] = React.useState("");
@@ -1762,6 +1768,7 @@ function SidebarPanel({ sessionId }) {
     setConnError("");
     setSending(false);
     setArmed(false);
+    setOverrideKey("");
     posting.current = false;
     const poll = async () => {
       const started = revision;
@@ -1805,16 +1812,17 @@ function SidebarPanel({ sessionId }) {
     return () => { abort.abort(); clearTimeout(timer); };
   }, [sessionId, thresholdKey]);
 
-  // Fetch the model catalog once, the first time the filter is switched on.
+  // Fetch the model catalog once per mount: used by both the model-filter list and
+  // the per-run temporary model picker.
   React.useEffect(() => {
-    if (!config?.autoModelFilter || modelsRequested.current) return;
+    if (modelsRequested.current) return;
     modelsRequested.current = true;
     const abort = new AbortController();
     api("?models=1", undefined, abort.signal)
       .then((value) => { if (!abort.signal.aborted) setModels(value.models ?? []); })
       .catch(() => { modelsRequested.current = false; });
     return () => abort.abort();
-  }, [config?.autoModelFilter]);
+  }, []);
 
   // A fold is irreversible, so it takes a second click. The arming decays on its
   // own, and a new job disarms it, exactly like the footer's button.
@@ -1835,13 +1843,13 @@ function SidebarPanel({ sessionId }) {
     }));
   };
 
-  const act = async (action) => {
+  const act = async (action, extra = {}) => {
     if (posting.current) return;
     posting.current = true;
     setSending(true);
     setError("");
     try {
-      adopt(await api("", { action, sessionId }));
+      adopt(await api("", { action, sessionId, ...extra }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -1884,6 +1892,16 @@ function SidebarPanel({ sessionId }) {
   const job = state?.job;
   const active = job?.phase === "queued" || job?.phase === "running";
   const mechanical = typeof job?.message === "string" && job.message.includes("折页");
+  const hybridRunning = typeof job?.message === "string" && job.message.includes("混合压缩");
+  let overrideTarget = null;
+  if (overrideKey) {
+    try {
+      const [provider, model] = JSON.parse(overrideKey);
+      if (provider && model) overrideTarget = { provider, model };
+    } catch {
+      overrideTarget = null;
+    }
+  }
   const confirmFold = config?.confirmFold !== false;
   const onFold = () => {
     if (sending || active) return;
@@ -1935,7 +1953,7 @@ function SidebarPanel({ sessionId }) {
       ? "等待当前步骤结束…"
       : job?.phase === "running"
         ? (mechanical ? "正在折页…" : "正在压缩…")
-        : "模型压缩";
+        : (overrideTarget ? "用所选模型压缩" : "模型压缩");
   const foldLabel = armed ? "再点一次确认" : active && mechanical ? "正在折页…" : "机械折页";
 
   return h("div", { className: "dsh-cm-side", "data-phase": phase },
@@ -2015,8 +2033,10 @@ function SidebarPanel({ sessionId }) {
         ? h(React.Fragment, null,
             h("p", { className: "dsh-cm-note" },
               engine === "ledger"
-                ? "引擎为「机械」：自动压缩（阈值与请求次数）都走本地折页，不调模型、不花 token。"
-                : "引擎为「模型」：自动压缩用压缩模型生成摘要；官方摘要器失败后由备用模型接手。"),
+                ? "引擎为「机械」：自动压缩（阈值与请求次数）都走本地折页，不调模型、不花 token，保留近期原文。"
+                : engine === "hybrid"
+                  ? "引擎为「混合」：自动压缩先本地裁掉超大工具结果（0 token），保留近期原文，再用压缩模型摘要。"
+                  : "引擎为「模型」：自动压缩用全局压缩模型或官方摘要器生成摘要；官方失败后由兜底模型接手。"),
             h("div", { className: "dsh-cm-row" },
               h("span", { className: "dsh-cm-row-label" }, "限定模型自动压缩"),
               h("span", { className: "dsh-cm-switch-state", "aria-hidden": "true" },
@@ -2102,13 +2122,37 @@ function SidebarPanel({ sessionId }) {
         h("span", { className: "dsh-cm-card-title" },
           h(SettingIcon, { name: "bolt", size: 13 }), "手动压缩")
       ),
+      h("div", { className: "dsh-cm-model-pick" },
+        h("span", { className: "dsh-cm-row-label" }, "本次模型"),
+        h("select", {
+          className: "dsh-cm-select",
+          value: overrideKey,
+          "aria-label": "本次临时使用的压缩模型",
+          disabled: sending || active,
+          onChange: (event) => setOverrideKey(event.target.value)
+        },
+          h("option", { value: "" },
+            config?.model ? `全局默认（${config.provider}/${config.model}）` : "全局默认（按压缩方式设置）"),
+          models.map((m) => h("option", {
+            key: JSON.stringify([m.provider, m.id]),
+            value: JSON.stringify([m.provider, m.id])
+          }, `${m.name || m.id} · ${m.provider}`))
+        )
+      ),
       h("div", { className: "dsh-cm-actions" },
         h("button", {
           type: "button",
           className: "dsh-cm-btn dsh-cm-btn-primary",
           disabled: sending || !state?.available || active,
-          onClick: () => void act("configured")
+          onClick: () => void (overrideTarget ? act("override", { target: overrideTarget }) : act("configured"))
         }, primaryLabel),
+        h("button", {
+          type: "button",
+          className: "dsh-cm-btn",
+          disabled: sending || !state?.available || active,
+          title: "混合压缩：先本地裁大工具结果，保留近期原文，再用压缩模型摘要",
+          onClick: () => void act("hybrid")
+        }, active && hybridRunning ? "正在混合压缩…" : "混合压缩"),
         h("button", {
           type: "button",
           className: "dsh-cm-btn",
@@ -2129,6 +2173,10 @@ function SidebarPanel({ sessionId }) {
             }, "取消")
           : null
       ),
+      overrideTarget
+        ? h("p", { className: "dsh-cm-note", "data-tone": "warn" },
+            `本次临时使用 ${overrideTarget.provider}/${overrideTarget.model}（仅「用所选模型压缩」生效，不改全局默认）`)
+        : null,
       armed
         ? h("p", { className: "dsh-cm-note", "data-tone": "warn" }, "这会把旧历史换成短卡，不可恢复。再点一次确认。")
         : null,

@@ -336,6 +336,12 @@ test/               单元测试
   并在统计里记为自动（接管压缩），不计入「手动压缩」。
 - `lib/compact-core.js` 保留了对流提前结束（`assembler.finish` 缺失）的容错。
 
+## 压缩核心 0.4 对齐、全局/临时模型与混合压缩（1.0.9-yg.5）
+
+- **核心对齐 DSH 0.4**：`compact-core.js` 的事务、`prepareCompaction` / `summarizeCompaction`（摘要输入超长时先缩短工具结果，再按预算省略最老片段）、`quoteTokens` 近期原文引用与 `fittedOutputCap` 输出空间保护均同步自 `@deepseek-ai/dsh-compaction-basic 0.4.0-alpha.1`，同时保留插件自己的多模型候选链（全局压缩模型 → 兜底模型）。
+- **自由选择全局压缩模型**：设置页「模型」tab 将原「备用模型 1/2」更名并明确为「全局压缩模型」与「兜底压缩模型（可选）」；右侧栏「手动压缩」新增「本次模型」下拉，可选择任意模型仅本次使用（不改全局设置）。
+- **新增「混合」第三档与折页保留尾部**：引擎选项变为「机械 | 混合 | 模型」。混合引擎先用本地规则 / `toolResultPruner` 把超大工具结果预裁短（0 token），保留 `foldRetainRatio`（默认 8%，可调）比例的近期原文，再交给全局压缩模型（未配置时用当前会话模型）做语义摘要。机械折页也改用 `foldRetainRatio` 保留近期原文（不再固定保留 0）。手动压缩区新增「混合压缩」按钮，`/compact-manager hybrid` 同样可用。
+
 ## 按模型限定自动压缩（1.0.9-yg.4）
 
 - 新增 `autoModelFilter`（默认关，开启前行为完全不变）与 `autoModels`（`{ provider, model }` 名单）：

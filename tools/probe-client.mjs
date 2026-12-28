@@ -211,6 +211,9 @@ assert.ok(bundleText.includes("按请求次数自动压缩"), "trigger toggle la
 assert.ok(bundleText.includes("请求次数触发线"), "trigger limit label must survive");
 assert.ok(bundleText.includes('"autoModelFilter"'), "settings must expose the model filter switch");
 assert.ok(bundleText.includes("限定模型自动压缩"), "model filter label must survive");
+assert.ok(bundleText.includes('"foldRetainRatio"'), "settings must expose the fold retain ratio");
+assert.ok(bundleText.includes("全局压缩模型"), "global compression model label must be present");
+assert.ok(bundleText.includes("混合压缩"), "hybrid compression UI must be present");
 
 assert.ok(effects.some((label) => label.includes("css")), "stylesheet must be owned by an effect");
 

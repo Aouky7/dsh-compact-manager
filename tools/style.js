@@ -246,5 +246,7 @@ export const LEDGER_CSS = [
   ".dsh-cm-model-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
   ".dsh-cm-model-sub{margin-left:auto;min-width:0;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:10px}",
   ".dsh-cm-model-empty{padding:4px 2px;color:var(--dsw-alias-label-tertiary);font-size:11px}",
-  ".dsh-cm-served-rem[data-tone='warn']{color:var(--dsw-alias-state-warning-primary,#b07d1a)}"
+  ".dsh-cm-served-rem[data-tone='warn']{color:var(--dsw-alias-state-warning-primary,#b07d1a)}",
+  ".dsh-cm-model-pick{display:flex;align-items:center;gap:8px}",
+  ".dsh-cm-select{flex:1;min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--dsw-alias-border-l4);border-radius:8px;background:var(--dsw-alias-bg-primary,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;outline:none}"
 ].join("");
