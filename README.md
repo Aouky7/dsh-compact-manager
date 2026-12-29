@@ -336,6 +336,11 @@ test/               单元测试
   并在统计里记为自动（接管压缩），不计入「手动压缩」。
 - `lib/compact-core.js` 保留了对流提前结束（`assembler.finish` 缺失）的容错。
 
+## 修复请求次数触发器取消后冷却（1.0.9-yg.7）
+
+- **取消/中断不再空等 10 分钟**：请求次数触发器在注入时会预设 10 分钟退避冷却（`retryAt`）以防失败后连续重试烧钱；此前压缩被取消（`signal.aborted`）时计数不归零、冷却也不清除，导致面板显示「已达触发线」却一直提示「刚注入过，等计数回落」。现在控制器通过 `job.cancelSeq` 记录取消/中断事件，触发器发现计数变化立即清除冷却，在下一个步骤边界（`pre-step`）或回合转空闲时即可重试。
+- **真实失败仍保留退避**：模型报错、摘要失败等路径仍会设置 `job.blocked = true` 且不递增 `cancelSeq`，10 分钟防刷退避保持不变。手动「混合压缩 / 模型压缩」按钮本就不受此冷却限制。
+
 ## 修复 max-tokens 截断与推理预算（1.0.9-yg.6）
 
 - **去掉 8192 硬上限**：原 `planCompression` 把摘要 `maxTokens` 上限压死在 `min(8192, ...)`，与官方默认（`minSummaryTokens` 16384、`maxTokens/headroomTokens` 65536）相差数倍。现在按目标摘要长度 + `reasoningEffort` 思考余量计算输出预算（`high` 额外预留 24K 思考额度，`medium`/默认预留 12K，`low` 预留 2K，目标正文最高 16K），总上限受模型自身 `defaultMaxTokens`、外部路由 `maxOutputTokens` 和窗口空间约束。
