@@ -336,6 +336,15 @@ test/               单元测试
   并在统计里记为自动（接管压缩），不计入「手动压缩」。
 - `lib/compact-core.js` 保留了对流提前结束（`assembler.finish` 缺失）的容错。
 
+## 修复 max-tokens 截断与推理预算（1.0.9-yg.6）
+
+- **去掉 8192 硬上限**：原 `planCompression` 把摘要 `maxTokens` 上限压死在 `min(8192, ...)`，与官方默认（`minSummaryTokens` 16384、`maxTokens/headroomTokens` 65536）相差数倍。现在按目标摘要长度 + `reasoningEffort` 思考余量计算输出预算（`high` 额外预留 24K 思考额度，`medium`/默认预留 12K，`low` 预留 2K，目标正文最高 16K），总上限受模型自身 `defaultMaxTokens`、外部路由 `maxOutputTokens` 和窗口空间约束。
+- **限制单块输入大小**：新增默认 120,000 估算 tokens 的单块输入软上限（可用 `chunkInputBudget` 参数覆盖），避免 1M 窗口下把上百万字符塞进单次请求让模型只写几千字摘要；超大历史自动分块摘要后合并。
+- **`max-tokens` 自动恢复**：输出被 `max-tokens` 截断时不再原样丢给兜底模型重烧两遍——先在当前分块自动重试一次（放宽思考强度至 `low`（有路由租约时保持租约强度）并放大输出上限至 `max(cap*2, 32K)`，不超过模型与路由上限）；仍截断再自动对半分块、子块摘要后合并。只有自愈都失败才抛带根因的错误并切换兜底模型。
+- **中文 token 估算校准**：`tokenEstimate` 由「中文 2 token/字、ASCII 3 字符/token」改为更接近真实分词器的「中文约 0.77 token/字、ASCII 约 3.5 字符/token」，不再把正常长度的中文摘要误判为「摘要超出目标模型的可用空间」。
+- **单次摘要超时可调**：原模型单次请求超时写死 120 秒，新增设置 `summaryTimeoutSec`（默认 300 秒，60~900 可调），在「设置 → 压缩管理 → 模型」tab 修改；整体 `compress` 预算上限提至 15 分钟。
+- **混合失败计数对齐**：`hybrid()` 失败现在与模型救援路径一致计入 `modelFailures`（取消不计），统计面板数字与实际失败一致。
+
 ## 压缩核心 0.4 对齐、全局/临时模型与混合压缩（1.0.9-yg.5）
 
 - **核心对齐 DSH 0.4**：`compact-core.js` 的事务、`prepareCompaction` / `summarizeCompaction`（摘要输入超长时先缩短工具结果，再按预算省略最老片段）、`quoteTokens` 近期原文引用与 `fittedOutputCap` 输出空间保护均同步自 `@deepseek-ai/dsh-compaction-basic 0.4.0-alpha.1`，同时保留插件自己的多模型候选链（全局压缩模型 → 兜底模型）。
