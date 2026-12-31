@@ -326,15 +326,22 @@ test/               单元测试
 
 ## 本地定制（1.0.9-yg.1）
 
-- **请求次数触发**：`turnTrigger`（默认开）与 `callLimit`（默认 90）。累计
-  `assistant/message`（每次已服务的模型请求算一次）达到触发线时，在空闲或下一步开始前
-  注入一次压缩；压缩成功或切换渠道后计数归零。实现见 `lib/turn-trigger.js`，
+- **回复数触发**：`turnTrigger`（默认开）与 `callLimit`（默认 90）。统计当前
+  model-visible surface 上保留的 `assistant/message` 条数（与上游 100 轮限制同口径：
+  压缩只扣除被折叠的回复，保留原文仍计入，换模型不清零），达到触发线时在空闲或
+  下一步开始前注入一次压缩。实现见 `lib/turn-trigger.js`，
   通过 `agent/status` 与 `agent/pre-step` 两个钩子检查，所以网页版、手机 App 共用同一套
   引擎逻辑。手机面板「压缩上下文」里可以开关，并显示已用次数与触发线；`/compact-manager status`
   也会打印 `requests: 已用/触发线`。
 - 触发注入的压缩按 `chooseFor` 走当前引擎设置（机械＝折页，模型＝按「压缩方式」），
   并在统计里记为自动（接管压缩），不计入「手动压缩」。
 - `lib/compact-core.js` 保留了对流提前结束（`assembler.finish` 缺失）的容错。
+
+## 请求触发计数与上游一致（1.0.9-yg.8）
+
+- **计数改为「当前请求里携带的模型回复数」**：上游的 100 轮限制（星驰）按请求 `input` 里实际保留的 assistant 回复计数——压缩只扣掉被折叠的旧回复，保留的近期原文仍计入；换模型/渠道不会清零。插件此前的 `foldCalls` 统计「自上次压缩成功以来的新请求」，压缩成功即归零、换渠道也归零，导致面板显示 6/85 而上下文里仍保留着 20 条旧回复的情况（90 触发线实际会提前撞墙）。
+- **现在的实现**：`foldCalls` 折叠整个 `snapshotEvents` 到当前 model-visible surface（按 `surfaceOp` 的 replace/append 计算），统计 surface 上仍在的 `assistant/message` 条数；压缩后计数=保留未压的回复数，之后每新增一条回复 +1，到 `callLimit` 触发压缩。分叉继承的前缀同样按 surface 计入。
+- **界面/文案同步**：侧边栏与设置页改称「上下文回复数自动压缩 / 上下文内模型回复」，手机面板与状态命令同步更新。
 
 ## 修复请求次数触发器取消后冷却（1.0.9-yg.7）
 

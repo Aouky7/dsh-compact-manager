@@ -300,8 +300,8 @@ assert.equal(service.getHealth().config.callLimit, 90, "health must report callL
   const lookup = ctx.agents.get;
   ctx.agents.get = () => fakeAgent;
   try {
-    assert.match(service.getStatus("probe-session").text, /requests: 2\/90 · 88 次后注入压缩/,
-      "status must print the served-request count against its limit");
+    assert.match(service.getStatus("probe-session").text, /requests: 2\/90 · 88 条后注入压缩/,
+      "status must print the surface-reply count against its limit");
   } finally {
     ctx.agents.get = lookup;
   }

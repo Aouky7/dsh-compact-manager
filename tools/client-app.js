@@ -1295,7 +1295,7 @@ function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview,
     engineRow(row, config, patch),
 
     toggle("model", "限定模型自动压缩",
-      "开启后只有名单内的模型会自动压缩（阈值、切换模型、溢出恢复与请求次数触发都受约束）；其它模型的会话不自动压缩。手动压缩按钮与 /compact 始终可用。",
+      "开启后只有名单内的模型会自动压缩（阈值、切换模型、溢出恢复与回复数触发都受约束）；其它模型的会话不自动压缩。手动压缩按钮与 /compact 始终可用。",
       "autoModelFilter"),
 
     config.autoModelFilter
@@ -1329,17 +1329,17 @@ function TriggerPane({ config, patch, saving, preview, previewBusy, loadPreview,
       "foldRetainRatio", { min: 0, max: 50, step: 1, suffix: "%", fallback: 8, scale: 100 }),
 
     // This trigger exists because token pressure is not the only limit: an
-    // upstream channel can refuse a session by served request count (星驰: 100)
-    // while the context is still small, so it fires on a different clock. The
-    // unit is requests, not turns — one turn can spend fifty of them, which is
-    // why a session stuck at the wall still reads "2 turns".
-    toggle("pulse", "按请求次数自动压缩",
-      "上游按渠道的请求次数限流时用（星驰 100 次）。计数来自会话日志里已完成的模型请求，压缩成功或切换渠道后归零，引擎重启不丢。",
+    // upstream channel can refuse a session when the request input carries many
+    // model replies (星驰: 100 turns), even while context tokens are small. The
+    // plugin counts the same thing the upstream counts: assistant replies still
+    // present in the surface (retained tail included; shadowed replies excluded).
+    toggle("pulse", "按上下文回复数自动压缩",
+      "上游按请求里携带的模型回复数限流时用（如星驰 100 轮）。这里与上游同口径：统计当前上下文中仍保留的模型回复；压缩只扣除被折叠的旧回复，保留的近期原文仍计入。",
       "turnTrigger"),
 
-    number("gauge", "请求次数触发线",
-      "该渠道服务满这么多次模型请求就自动压缩。默认 90，比上游 100 次的上限早 10 次，留出摘要生成的时间。",
-      "callLimit", { min: 10, max: 500, step: 1, suffix: "次", fallback: 90 }),
+    number("gauge", "上下文回复数触发线",
+      "当前上下文中的模型回复达到这个数就自动压缩。默认 90，比上游 100 轮的上限早 10 轮，留出摘要生成的时间。",
+      "callLimit", { min: 10, max: 500, step: 1, suffix: "条", fallback: 90 }),
 
     h("div", { className: "dsh-ledger-result" },
       h("div", { className: "dsh-ledger-result-head" },
@@ -2036,7 +2036,7 @@ function SidebarPanel({ sessionId }) {
         ? h(React.Fragment, null,
             h("p", { className: "dsh-cm-note" },
               engine === "ledger"
-                ? "引擎为「机械」：自动压缩（阈值与请求次数）都走本地折页，不调模型、不花 token，保留近期原文。"
+                ? "引擎为「机械」：自动压缩（阈值与回复数）都走本地折页，不调模型、不花 token，保留近期原文。"
                 : engine === "hybrid"
                   ? "引擎为「混合」：自动压缩先本地裁掉超大工具结果（0 token），保留近期原文，再用压缩模型摘要。"
                   : "引擎为「模型」：自动压缩用全局压缩模型或官方摘要器生成摘要；官方失败后由兜底模型接手。"),
@@ -2069,14 +2069,14 @@ function SidebarPanel({ sessionId }) {
                 })
               : null,
             h("div", { className: "dsh-cm-row" },
-              h("span", { className: "dsh-cm-row-label" }, "按请求次数自动压缩"),
+              h("span", { className: "dsh-cm-row-label" }, "按上下文回复数自动压缩"),
               h("span", { className: "dsh-cm-switch-state", "aria-hidden": "true" },
                 config.turnTrigger ? "已开" : "已关"),
               h("button", {
                 type: "button",
                 role: "switch",
                 className: "dsh-cm-switch",
-                "aria-label": "按请求次数自动压缩",
+                "aria-label": "按上下文回复数自动压缩",
                 "aria-checked": Boolean(config.turnTrigger),
                 "data-on": config.turnTrigger ? "1" : undefined,
                 disabled: !config,
@@ -2085,7 +2085,7 @@ function SidebarPanel({ sessionId }) {
             ),
             h("div", { className: "dsh-cm-served" },
               h("div", { className: "dsh-cm-served-head" },
-                h("span", { className: "dsh-cm-served-title" }, "已服务请求"),
+                h("span", { className: "dsh-cm-served-title" }, "上下文内模型回复"),
                 served
                   ? h("b", { className: "dsh-cm-served-num" }, calls + " / " + limit)
                   : h("b", { className: "dsh-cm-served-num" }, "触发线 " + limit + " 次"),
@@ -2093,7 +2093,7 @@ function SidebarPanel({ sessionId }) {
                   ? h("span", {
                       className: "dsh-cm-served-rem",
                       "data-tone": served.allowed === false ? "warn" : undefined
-                    }, served.allowed === false ? "本模型不自动压缩" : servedReached ? "已达触发线" : "还差 " + remaining + " 次")
+                    }, served.allowed === false ? "本模型不自动压缩" : servedReached ? "已达触发线" : "还差 " + remaining + " 条")
                   : null
               ),
               served
@@ -2102,14 +2102,14 @@ function SidebarPanel({ sessionId }) {
                 : null,
               served?.channel ? h("p", { className: "dsh-cm-channel" }, "渠道 " + served.channel) : null,
               served && served.ok === false
-                ? h("p", { className: "dsh-cm-note", "data-tone": "warn" }, "会话日志暂时读不到请求次数。")
+                ? h("p", { className: "dsh-cm-note", "data-tone": "warn" }, "会话日志暂时读不到回复数。")
                 : null,
               state === undefined
                 ? h("p", { className: "dsh-cm-note" }, "读取中…")
                 : state.served === null
                   ? h("p", { className: "dsh-cm-note" }, "当前会话还没有模型请求，先发一条消息。")
                   : !served
-                    ? h("p", { className: "dsh-cm-note" }, "重启引擎后显示请求次数进度。")
+                    ? h("p", { className: "dsh-cm-note" }, "重启引擎后显示回复数进度。")
                     : null,
               verdictText
                 ? h("p", { className: "dsh-cm-note", "data-tone": "warn" }, "上次检查：" + verdictText)

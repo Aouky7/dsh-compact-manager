@@ -207,8 +207,9 @@ assert.ok(bundleText.includes('act("mechanical")'), "second button posts the mec
 // works. Both fields live in the automatic-threshold tab next to retainRatio.
 assert.ok(bundleText.includes('"turnTrigger"'), "settings must expose the request-count trigger");
 assert.ok(bundleText.includes('"callLimit"'), "settings must expose the request-count limit");
-assert.ok(bundleText.includes("按请求次数自动压缩"), "trigger toggle label must survive");
-assert.ok(bundleText.includes("请求次数触发线"), "trigger limit label must survive");
+assert.ok(bundleText.includes("按上下文回复数自动压缩"), "trigger toggle label must survive");
+assert.ok(bundleText.includes("上下文回复数触发线"), "trigger limit label must survive");
+assert.ok(bundleText.includes("上下文内模型回复"), "surface reply counter label must survive");
 assert.ok(bundleText.includes('"autoModelFilter"'), "settings must expose the model filter switch");
 assert.ok(bundleText.includes("限定模型自动压缩"), "model filter label must survive");
 assert.ok(bundleText.includes('"foldRetainRatio"'), "settings must expose the fold retain ratio");
